@@ -592,7 +592,7 @@ function tarjetaPrestamo(p) {
       <div><small>Debe</small><b class="${e.sem === 'rojo' ? 't-rojo' : ''}">${money(e.saldo)}</b></div>
       <div><small>${e.activo ? 'Próximo pago' : 'Total pagado'}</small><b>${e.activo ? fCorta(e.proxima.fecha) : money(e.pagado)}</b></div>
     </div>
-    <div class="actions-inline">${e.activo ? `<button class="btn sm primary" data-act="pagar" data-id="${p.id}">${I.cobrar}Registrar pago</button>` : ''}<a class="btn sm" href="#/prestamo/${p.id}">Ver detalle</a></div>
+    <div class="actions-inline">${e.activo ? `<button class="btn sm primary" data-act="pagar" data-id="${p.id}">${I.cobrar}Registrar pago</button>` : ''}<button class="btn sm" data-act="editar-prestamo" data-id="${p.id}">${I.editar}Editar</button><a class="btn sm" href="#/prestamo/${p.id}">Ver detalle</a></div>
   </section>`;
 }
 
@@ -673,7 +673,7 @@ function vPrestamo(id) {
   const EST = { pagada: 'Pagada', vencida: 'Vencida', hoy: 'Hoy', parcial: 'Abono', pendiente: 'Pendiente' };
   return `<a class="back" href="#/cliente/${c.id}">${I.atras}${esc(c.nombre || 'Cliente')}</a>` +
     head(`${dot(e.sem)}Préstamo de ${money(p.capital)}`, `${esc(c.nombre)} · ${fFecha(p.fecha_inicio)} · ${+p.tasa}% mensual · ${nMeses(p.meses)} · ${p.num_cuotas} cuotas (${frecuenciaTxt(p.meses, p.num_cuotas)})`,
-      `${e.activo ? `<button class="btn primary" data-act="pagar" data-id="${id}">${I.cobrar}<span class="lbl">Registrar pago</span></button>` : ''}${isAdmin() ? `<button class="btn" data-act="borrar-prestamo" data-id="${id}" title="Borrar préstamo">${I.basura}</button>` : ''}`) +
+      `${e.activo ? `<button class="btn primary" data-act="pagar" data-id="${id}">${I.cobrar}<span class="lbl">Registrar pago</span></button>` : ''}<button class="btn" data-act="editar-prestamo" data-id="${id}">${I.editar}<span class="lbl">Editar</span></button>${isAdmin() ? `<button class="btn" data-act="borrar-prestamo" data-id="${id}" title="Borrar préstamo">${I.basura}</button>` : ''}`) +
     `<div class="kpis">
       <div class="kpi"><small>Prestado</small><b>${money(e.capital)}</b><em>Ganancia ${money(e.interes)}</em></div>
       <div class="kpi"><small>Total a pagar</small><b>${money(e.total)}</b><em>${e.n} × ${money(e.cuota)}</em></div>
@@ -765,19 +765,31 @@ function toast(msg, type = 'ok') {
 const moneyInput = (name, v, extra = '') => `<input name="${name}" inputmode="numeric" data-money placeholder="$ 0" value="${v ? '$ ' + nf.format(Math.round(v)) : ''}" ${extra}>`;
 
 /* ============================ Formularios ============================ */
-function formPrestamo(clienteId) {
+function formPrestamo(clienteId, editId) {
+  const P = editId ? PREST.get(editId) : null; if (editId && !P) return;
+  const yaPagado = P ? E.get(P.id).pagado : 0;
+  if (P) clienteId = P.cliente_id;
   const ordenados = S.clientes.slice().sort((a, b) => a.nombre.localeCompare(b.nombre));
   const hay = ordenados.length > 0;
   const T = totales();
-  const f = modal('Nuevo préstamo', `
-    ${fld('Cliente', `<select name="cliente_id">${hay && !clienteId ? '<option value="" selected disabled>Elige un cliente…</option>' : ''}<option value="__nuevo" ${!clienteId && !hay ? 'selected' : ''}>+ Cliente nuevo</option>${ordenados.map(c => `<option value="${c.id}" ${c.id === clienteId ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select>`)}
+  const disp = T.disponible + (P ? +P.capital : 0);
+  const v = (k, def) => P ? P[k] : def;
+  const f = modal(P ? 'Editar préstamo' : 'Nuevo préstamo', `${P ? `<div class="mini"><b>Corrige lo que necesites</b><span>${yaPagado ? `Los pagos ya registrados (${money(yaPagado)}) se mantienen y se aplican a las cuotas nuevas.` : 'Las cuotas se recalculan solas.'}</span></div>` : ''}
+    ${fld('Cliente', `<select name="cliente_id">${hay && !clienteId ? '<option value="" selected disabled>Elige un cliente…</option>' : ''}${P ? '' : `<option value="__nuevo" ${!clienteId && !hay ? 'selected' : ''}>+ Cliente nuevo</option>`}${ordenados.map(c => `<option value="${c.id}" ${c.id === clienteId ? 'selected' : ''}>${esc(c.nombre)}</option>`).join('')}</select>`)}
     <div id="nuevo-cli" class="g2">${fld('Nombre del cliente', '<input name="nombre" maxlength="120" placeholder="Ej: Pedro Pérez">')}${fld('Celular (opcional)', '<input name="telefono" type="tel" maxlength="20" placeholder="300 123 4567">')}</div>
-    <div class="g2">${fld('¿Cuánto le prestas?', moneyInput('capital', 0, 'required'))}${fld('Interés mensual (%)', `<input name="tasa" inputmode="decimal" value="${S.aj.tasa}">`)}</div>
-    <div class="g3">${fld('Meses', `<input name="meses" inputmode="decimal" value="${S.aj.meses}">`)}${fld('Cuotas', `<input name="num_cuotas" type="number" min="1" max="400" value="${S.aj.cuotas}">`)}${fld('Fecha', `<input type="date" name="fecha_inicio" value="${hoyStr()}">`)}</div>
+    <div class="g2">${fld('¿Cuánto le prestas?', moneyInput('capital', v('capital', 0), 'required'))}${fld('Interés mensual (%)', `<input name="tasa" inputmode="decimal" value="${+v('tasa', S.aj.tasa)}">`)}</div>
+    <div class="g3">${fld('Meses', `<input name="meses" inputmode="decimal" value="${+v('meses', S.aj.meses)}">`)}${fld('Cuotas', `<input name="num_cuotas" type="number" min="1" max="400" value="${v('num_cuotas', S.aj.cuotas)}">`)}${fld('Fecha', `<input type="date" name="fecha_inicio" value="${v('fecha_inicio', hoyStr())}">`)}</div>
     <div class="calc" id="calc"></div>
-    ${fld('Nota (opcional)', '<input name="notas" maxlength="300" placeholder="Ej: fiador, acuerdo…">')}`,
-    { submitText: 'Guardar préstamo', onSubmit: async () => {
+    ${fld('Nota (opcional)', `<input name="notas" maxlength="300" placeholder="Ej: fiador, acuerdo…" value="${esc(v('notas', ''))}">`)}`,
+    { submitText: P ? 'Guardar cambios' : 'Guardar préstamo', onSubmit: async () => {
       const d = leer();
+      if (P) {
+        if (d.capital <= 0) { toast('Escribe cuánto le prestas', 'err'); return false; }
+        if (!d.cliente_id) { toast('Elige el cliente', 'err'); return false; }
+        if (calcular(d).total < yaPagado - 0.5) { toast(`El nuevo total no puede ser menor a lo que ya pagó (${fmt(yaPagado)})`, 'err'); return false; }
+        await DB.update('prestamos', P.id, { cliente_id: d.cliente_id, capital: d.capital, tasa: d.tasa, meses: d.meses, num_cuotas: d.num_cuotas, fecha_inicio: d.fecha_inicio, notas: d.notas || null });
+        toast('Préstamo actualizado'); after(); return;
+      }
       if (d.cliente_id === '__nuevo' && !d.nombre) { toast('Escribe el nombre del cliente', 'err'); return false; }
       if (!d.cliente_id) { toast('Elige el cliente', 'err'); return false; }
       if (d.capital <= 0) { toast('Escribe cuánto le prestas', 'err'); return false; }
@@ -798,7 +810,9 @@ function formPrestamo(clienteId) {
       <div class="sub">Pago <b>${frecuenciaTxt(d.meses, d.num_cuotas)}</b> · primera el <b>${fFecha(fs[0])}</b>, última el <b>${fFecha(fs[fs.length - 1])}</b></div>
       <div class="sub">Devuelve <b>${fmt(c.total)}</b> · Ganancia <b class="t-verde">${fmt(c.interes)}</b></div>
       ${c.ultima !== c.cuota ? `<div class="sub muted">La última cuota es de ${fmt(c.ultima)} para cuadrar.</div>` : ''}
-      ${d.capital > T.disponible && T.disponible >= 0 ? `<div class="alerta">Ojo: tienes ${fmt(T.disponible)} disponibles para prestar.</div>` : ''}`;
+      ${P && yaPagado ? `<div class="sub">Ya pagó <b>${fmt(yaPagado)}</b> · quedaría debiendo <b>${fmt(Math.max(0, c.total - yaPagado))}</b></div>` : ''}
+      ${P && c.total < yaPagado - 0.5 ? `<div class="alerta">El total no puede ser menor a lo que ya pagó.</div>` : ''}
+      ${d.capital > disp && disp >= 0 ? `<div class="alerta">Ojo: tienes ${fmt(disp)} disponibles para prestar.</div>` : ''}`;
   };
   f.addEventListener('input', upd); f.addEventListener('change', upd); upd();
 }
@@ -908,6 +922,7 @@ function exportarCSV() {
 const borrar = async (msg, fn) => { if (await confirmar(msg)) { try { await fn(); } catch (e) { toast(errMsg(e), 'err'); } } };
 const ACT = {
   'nuevo-prestamo': d => formPrestamo(d.cliente),
+  'editar-prestamo': d => formPrestamo(null, d.id),
   'nuevo-cliente': () => formCliente({}),
   'editar-cliente': d => formCliente(CLI.get(d.id)),
   'pagar': d => formPago(d.id),
