@@ -331,6 +331,23 @@ body{background:var(--bg);isolation:isolate}
 .login-card .install-bar{margin:0}
 @media (max-width:520px){.install-bar{flex-wrap:wrap}.install-bar .btn{width:100%;height:40px}}
 .pasos{margin:4px 0 0;padding-left:20px;display:grid;gap:8px;font-size:14.5px}
+/* Cuadro capital e intereses (paleta categórica validada: slots 1-3) */
+.capbox{--s-cap:#257de0;--s-ic:#00b894;--s-ip:#f47230;margin-bottom:14px}
+:root[data-theme="dark"] .capbox{--s-cap:#338ced;--s-ic:#00a888;--s-ip:#e76624}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) .capbox{--s-cap:#338ced;--s-ic:#00a888;--s-ip:#e76624}}
+.cap-h{display:flex;justify-content:space-between;align-items:flex-end;gap:12px}
+.cap-h h3{font-size:15px}
+.cap-bar{display:flex;gap:2px;height:14px;margin:14px 0 6px;border-radius:4px;overflow:hidden;background:var(--surface-2)}
+.cap-bar i{display:block;min-width:3px}
+.seg-cap{background:var(--s-cap)} .seg-ic{background:var(--s-ic)} .seg-ip{background:var(--s-ip)}
+.cap-rows{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 16px;margin-top:8px}
+.cap-row{display:flex;gap:10px;align-items:flex-start;padding:8px 0}
+.cap-row .grow{flex:1;min-width:0}
+.cap-row .sw{width:12px;height:12px;border-radius:3px;flex:none;margin-top:4px}
+.cap-row b{display:block;font-weight:700}
+.cap-row small{display:block;color:var(--muted);font-size:12.5px}
+.cap-nota{margin:6px 0 0;padding-top:10px;border-top:1px solid var(--line);font-size:13px;color:var(--muted)}
+@media (max-width:899px){.cap-rows{grid-template-columns:minmax(0,1fr);gap:0}.cap-row{border-top:1px solid var(--line)}.cap-row:first-child{border-top:0}}
 </style>
 </head>
 <body>
@@ -624,7 +641,7 @@ function vInicio() {
         <div class="step"><span class="n">2</span><b>Primer préstamo</b><p>Toca <b>“Nuevo préstamo”</b> arriba: cliente, monto, interés, meses y cuotas. La app calcula todo.</p></div>
         <div class="step"><span class="n">3</span><b>Pagos</b><p>Cada vez que te paguen, toca “Cobrar”. Las cuentas se actualizan solas.</p></div>
       </div></section>` :
-  `<div class="sem">${tile('verde', 'Al día', 'Deben')}${tile('amarillo', 'Atrasados', `1 a ${S.aj.dias_mora - 1} días`)}${tile('rojo', 'En mora', `${S.aj.dias_mora}+ días`)}</div>
+  cuadroCapital(T) + `<div class="sem">${tile('verde', 'Al día', 'Deben')}${tile('amarillo', 'Atrasados', `1 a ${S.aj.dias_mora - 1} días`)}${tile('rojo', 'En mora', `${S.aj.dias_mora}+ días`)}</div>
    <div class="cols">
      <section class="card list"><div class="sec-h"><h3>Para cobrar hoy</h3><span class="muted" style="font-size:13px">${money(sum(cobros, p => E.get(p.id).debeHoy))}</span></div>
        ${cobros.map(filaCobro).join('') || empty('Nadie debe nada hoy.')}</section>
@@ -632,6 +649,29 @@ function vInicio() {
        ${prox.map(filaProx).join('') || empty('No hay cuotas en los próximos 7 días.')}</section>
    </div>`) + (movimientos().length ? `<h2 class="h2">Últimos movimientos</h2><section class="card list">${filasMovs(movimientos().slice(0, S.f.verMovs ? 200 : 8))}
      ${movimientos().length > 8 ? `<div class="row"><button class="link" data-act="ver-movs">${S.f.verMovs ? 'Ver menos' : `Ver todos (${movimientos().length})`}</button></div>` : ''}</section>` : '');
+}
+
+/* Cuadro: de qué está hecho el total (capital vs. intereses) */
+function cuadroCapital(T) {
+  const capital = T.total - T.ganCobrada - T.ganPorCobrar;           // = dinero puesto (aportes − retiros)
+  const capEfectivo = capital - T.capitalCalle;
+  const intCalle = T.porCobrar - T.capitalCalle;
+  const partes = [
+    { k: 'cap', l: 'Capital', d: `En la calle ${money(T.capitalCalle)} · En efectivo ${money(capEfectivo)}`, v: capital },
+    { k: 'ic', l: 'Intereses cobrados', d: 'Ganancia que ya entró', v: T.ganCobrada },
+    { k: 'ip', l: 'Intereses por cobrar', d: 'Ganancia que falta cobrar', v: T.ganPorCobrar },
+  ];
+  const base = sum(partes, x => Math.max(0, x.v)) || 1;
+  const pct = v => Math.max(0, v) / base * 100;
+  return `<section class="card pad capbox">
+    <div class="cap-h"><div><h3>Capital e intereses</h3><small class="muted">De qué está hecho el total del negocio</small></div>
+      <div class="right"><small class="muted">Total</small><div class="big-num">${money(T.total)}</div></div></div>
+    <div class="cap-bar" role="img" aria-label="Capital ${fmt(capital)}, intereses cobrados ${fmt(T.ganCobrada)}, intereses por cobrar ${fmt(T.ganPorCobrar)}">
+      ${partes.filter(x => x.v > 0).map(x => `<i class="seg-${x.k}" style="flex:${pct(x.v).toFixed(3)}" title="${x.l}: ${fmt(x.v)} (${Math.round(pct(x.v))}%)"></i>`).join('')}</div>
+    <div class="cap-rows">${partes.map(x => `<div class="cap-row"><span class="sw seg-${x.k}"></span><div class="grow"><b>${x.l}</b><small>${x.d}</small></div>
+      <div class="right"><b>${money(x.v)}</b><small>${Math.round(pct(x.v))}%</small></div></div>`).join('')}</div>
+    <p class="cap-nota">Por cobrar ${money(T.porCobrar)} = capital ${money(T.capitalCalle)} + intereses ${money(intCalle)}</p>
+  </section>`;
 }
 
 function vClientes() {
@@ -822,20 +862,37 @@ function formPago(id) {
   const e = E.get(id), c = CLI.get(p.cliente_id) || {};
   const una = e.proxima ? e.proxima.valor - e.proxima.abonado : e.saldo;
   const sug = Math.min(e.saldo, una);
-  const fills = [['1 cuota', una], ['Lo que debe hoy', e.debeHoy], ['Todo', e.saldo]].filter(([, v], i, a) => v > 0 && a.findIndex(x => Math.round(x[1]) === Math.round(v)) === i);
+  const pend = e.cuotas.filter(q => q.est !== 'pagada');
+  const dos = pend.length >= 2 ? Math.min(e.saldo, (pend[0].valor - pend[0].abonado) + (pend[1].valor - pend[1].abonado)) : 0;
+  const fills = [['1 cuota', una], ['2 cuotas', dos], ['Lo que debe hoy', e.debeHoy], ['Todo', e.saldo]].filter(([, v], i, a) => v > 0 && a.findIndex(x => Math.round(x[1]) === Math.round(v)) === i);
   const f = modal('Registrar pago', `
     <div class="mini"><b>${esc(c.nombre)}</b><span>Cuota ${e.proxima ? e.proxima.numero : e.n} de ${e.n} · Debe ${money(e.saldo)}</span></div>
     ${fld('¿Cuánto pagó?', moneyInput('valor', sug, 'required'))}
     <div class="fills">${fills.map(([l, v]) => `<button type="button" class="chip" data-fill="${Math.round(v)}">${l}: ${fmt(v)}</button>`).join('')}</div>
+    <div class="calc" id="efecto" style="margin-top:-4px"></div>
     <div class="g2">${fld('Fecha', `<input type="date" name="fecha" value="${hoyStr()}">`)}${fld('Nota (opcional)', '<input name="nota" maxlength="200" placeholder="Ej: Nequi">')}</div>`,
     { submitText: 'Guardar pago', onSubmit: async d => {
       const v = num(d.valor);
       if (v <= 0) { toast('Escribe cuánto pagó', 'err'); return false; }
-      if (v > e.saldo + 0.5) { toast(`Es más de lo que debe (${fmt(e.saldo)})`, 'err'); return false; }
+      if (v > e.saldo + 0.5) { toast(`Escribiste ${fmt(v)} y solo debe ${fmt(e.saldo)}. Revisa el valor.`, 'err'); return false; }
       await DB.insert('pagos', { prestamo_id: id, fecha: d.fecha || hoyStr(), valor: v, nota: d.nota.trim() || null });
       recompute(); toast(E.get(id).saldo <= 0.5 ? '¡Préstamo pagado completo!' : `Pago de ${fmt(v)} guardado`); after();
     } });
-  f.addEventListener('click', ev => { const b = ev.target.closest('[data-fill]'); if (b) f.valor.value = '$ ' + nf.format(+b.dataset.fill); });
+  // Muestra cómo queda la cuenta con ese pago (el abono extra pasa a las siguientes cuotas)
+  const efecto = () => {
+    const v = num(f.valor.value), box = $('#efecto');
+    if (!v) { box.innerHTML = '<span class="muted" style="font-size:13.5px">Escribe el valor. Puede ser más de una cuota: lo que sobre se abona a las siguientes.</span>'; return; }
+    if (v > e.saldo + 0.5) { box.innerHTML = `<div class="alerta" style="margin:0">Es más de lo que debe (${fmt(e.saldo)}).</div>`; return; }
+    let r = v, cubre = [], parcial = null;
+    for (const q of pend) { const falta = q.valor - q.abonado; if (r >= falta - 0.5) { cubre.push(q.numero); r -= falta; } else { if (r > 0) parcial = { n: q.numero, ab: r, falta: falta - r }; break; } }
+    const quedan = e.n - e.pagadas - cubre.length;
+    box.innerHTML = `<div class="sub">${cubre.length ? `Paga ${cubre.length === 1 ? 'la cuota' : 'las cuotas'} <b>${cubre.length > 1 ? cubre.slice(0, -1).join(', ') + ' y ' + cubre[cubre.length - 1] : cubre[0]}</b>` : ''}${parcial ? `${cubre.length ? ' y abona' : 'Abona'} <b>${fmt(parcial.ab)}</b> a la cuota ${parcial.n} (le faltan ${fmt(parcial.falta)})` : ''}.</div>
+      <div class="sub">Queda debiendo <b>${fmt(Math.max(0, e.saldo - v))}</b>${quedan > 0 ? ` · ${plural(quedan, 'cuota pendiente', 'cuotas pendientes')}` : ''}</div>`;
+  };
+  f.addEventListener('click', ev => { const b = ev.target.closest('[data-fill]'); if (b) { f.valor.value = '$ ' + nf.format(+b.dataset.fill); efecto(); } });
+  f.valor.addEventListener('input', efecto);
+  f.valor.addEventListener('focus', () => setTimeout(() => f.valor.select(), 0));
+  efecto();
 }
 function formPagoRapido() {
   const act = S.prestamos.filter(p => E.get(p.id).activo).sort((a, b) => E.get(b.id).debeHoy - E.get(a.id).debeHoy || String((CLI.get(a.cliente_id) || {}).nombre).localeCompare(String((CLI.get(b.cliente_id) || {}).nombre)));
@@ -945,6 +1002,7 @@ const ACT = {
   'instalar': () => instalarApp(),
 };
 document.addEventListener('click', ev => { const el = ev.target.closest('[data-act]'); if (!el) return; ev.preventDefault(); const fn = ACT[el.dataset.act]; if (fn) fn(el.dataset); });
+document.addEventListener('focusin', ev => { if (ev.target.matches && ev.target.matches('[data-money]')) setTimeout(() => { try { ev.target.select(); } catch {} }, 0); });
 document.addEventListener('input', ev => {
   const t = ev.target;
   if (t.matches('[data-money]')) { const v = num(t.value); t.value = v ? '$ ' + nf.format(v) : ''; }
